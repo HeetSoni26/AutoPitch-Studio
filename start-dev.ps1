@@ -34,8 +34,8 @@ if ($LASTEXITCODE -ne 0) { Write-Host "[ERROR] npm install failed" -ForegroundCo
 # -- 4. Ollama model -----------------------------------------------------------
 $ollamaInstalled = Get-Command ollama -ErrorAction SilentlyContinue
 if ($null -ne $ollamaInstalled) {
-    Write-Host "[WAIT] Pulling llama3 model via Ollama (first time ~4GB)..." -ForegroundColor Yellow
-    ollama pull llama3
+    Write-Host "[WAIT] Ollama is installed. (Skipping local model download so backend can start instantly)..." -ForegroundColor Yellow
+    # ollama pull llama3
 }
 if ($null -eq $ollamaInstalled) {
     Write-Host "[INFO] Ollama not found. Install from: https://ollama.com/download" -ForegroundColor DarkYellow

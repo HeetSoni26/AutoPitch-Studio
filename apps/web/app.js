@@ -13,7 +13,7 @@
 'use strict';
 
 /* ── Configuration ────────────────────────────────────────────────────────── */
-const API_BASE     = 'http://127.0.0.1:8000/api';
+const API_BASE     = '/api';   // same origin — no CORS, no fetch blocks
 const POLL_INTERVAL = 2000; // ms
 
 /* ── Pipeline step definitions ────────────────────────────────────────────── */
@@ -433,7 +433,7 @@ function clearDownloads() {
    ═══════════════════════════════════════════════════════════════════════════ */
 async function checkApiHealth() {
   try {
-    const resp = await fetch('http://127.0.0.1:8000/health', { signal: AbortSignal.timeout(3000) });
+    const resp = await fetch('/health', { signal: AbortSignal.timeout(3000) });
     if (resp.ok) {
       const data = await resp.json();
       apiStatusEl.className = 'api-dot online';
