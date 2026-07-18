@@ -13,7 +13,7 @@ class Settings(BaseSettings):
 
     # Storage – local filesystem path served via FastAPI StaticFiles
     storage_root: str = "./autopitch-artifacts"
-    storage_base_url: str = "http://localhost:8000/files"
+    storage_base_url: str = "http://localhost:8000/api/files"
 
     # PPTX Node microservice
     pptx_service_url: str = "http://localhost:4100"

@@ -1,7 +1,7 @@
 """
 AutoPitch Studio – FastAPI router.
 
-New endpoints added on top of the scaffold:
+Endpoints:
   POST /api/transcribe           – upload audio → Whisper STT → text
   POST /api/quick-generate       – one-shot endpoint (no pre-created user/brand needed)
   GET  /api/projects/{id}/status – lightweight status + asset URLs
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import tempfile
+import threading
 import uuid
 from pathlib import Path
 
@@ -19,11 +20,11 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session, selectinload
 
 from .config import get_settings
-from .database import get_db
-from .models import BrandKit, Project, ProjectStatus, User
+from .database import SessionLocal, get_db
+from .models import Asset, AssetType, BrandKit, Project, ProjectStatus, User
 from .schemas import BrandKitCreate, BrandKitOut, ProjectCreate, ProjectOut, ProjectQueued, UserCreate, UserOut
 from .services.adapters import ARTIFACT_ROOT, WhisperTranscriber
-from .tasks import generate_project_task
+from .services.pipeline import GenerationPipeline
 
 log = logging.getLogger("autopitch.api")
 settings = get_settings()
@@ -81,7 +82,7 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)) -> Pro
     db.add(project)
     db.commit()
     db.refresh(project)
-    generate_project_task.delay(project.id)
+    _run_pipeline_in_background(project.id)
     return ProjectQueued(project_id=project.id, status=project.status, message="Project queued for generation")
 
 
@@ -155,13 +156,78 @@ def quick_generate(
     db.commit()
     db.refresh(project)
 
-    generate_project_task.delay(project.id)
+    _run_pipeline_in_background(project.id)
     return {
         "project_id": project.id,
         "status":     project.status.value,
         "message":    "Queued – poll /api/projects/{project_id}/status for updates",
         "poll_url":   f"/api/projects/{project.id}/status",
     }
+
+
+# ── Background pipeline runner (replaces Celery) ─────────────────────────────
+
+def _run_pipeline_in_background(project_id: str) -> None:
+    """Run the generation pipeline in a background thread.
+    This avoids the need for Redis + Celery on Windows dev machines."""
+    thread = threading.Thread(target=_execute_pipeline, args=(project_id,), daemon=True)
+    thread.start()
+
+
+def _execute_pipeline(project_id: str) -> None:
+    """The actual pipeline execution — runs in a background thread."""
+    db = SessionLocal()
+    try:
+        project = (
+            db.query(Project)
+            .options(selectinload(Project.brand_kit))
+            .filter(Project.id == project_id)
+            .first()
+        )
+        if not project:
+            log.error("Project %s not found", project_id)
+            return
+
+        project.status = ProjectStatus.processing
+        db.commit()
+
+        def update_status(status_str: str) -> None:
+            mapping = {
+                "deck_ready":      ProjectStatus.deck_ready,
+                "video_rendering": ProjectStatus.video_rendering,
+            }
+            new_status = mapping.get(status_str)
+            if new_status:
+                project.status = new_status
+                db.commit()
+            log.info("project %s → %s", project_id, status_str)
+
+        pipeline = GenerationPipeline(on_status=update_status)
+        result = pipeline.run(project)
+
+        # Persist assets
+        for asset_type_str, url in result.assets.items():
+            try:
+                asset_type = AssetType(asset_type_str)
+            except ValueError:
+                continue
+            db.add(Asset(project_id=project.id, asset_type=asset_type, s3_url=url))
+
+        project.status = ProjectStatus.completed
+        project.error_message = None
+        db.commit()
+        log.info("project %s completed ✓  assets=%s", project_id, list(result.assets.keys()))
+
+    except Exception as exc:
+        log.exception("Pipeline failed for project %s", project_id)
+        db.rollback()
+        proj = db.get(Project, project_id)
+        if proj:
+            proj.status = ProjectStatus.failed
+            proj.error_message = str(exc)[:1000]
+            db.commit()
+    finally:
+        db.close()
 
 
 # ── Whisper transcription endpoint ────────────────────────────────────────────
