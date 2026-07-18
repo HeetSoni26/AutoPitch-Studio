@@ -1,0 +1,13 @@
+{
+  "name": "autopitch-pptx-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.3",
+    "pptxgenjs": "^3.12.0"
+  }
+}

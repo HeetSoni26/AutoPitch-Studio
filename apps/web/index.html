@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AutoPitch Studio — AI Pitch Deck & Video Generator</title>
+  <meta name="description" content="Turn a spoken product idea into a branded pitch deck and cinematic promo video in minutes. 100% open-source, zero subscriptions." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- ── Animated background canvas ──────────────────────────────── -->
+  <canvas id="bgCanvas" aria-hidden="true"></canvas>
+
+  <main class="shell" role="main">
+
+    <!-- ── Header ──────────────────────────────────────────────────── -->
+    <header class="topbar">
+      <div class="logo">
+        <div class="logo-mark" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
+        <span class="logo-text">AutoPitch<strong>Studio</strong></span>
+      </div>
+      <nav class="topbar-badges" aria-label="Tech stack">
+        <span class="badge">Whisper STT</span>
+        <span class="badge">Ollama LLM</span>
+        <span class="badge">PptxGenJS</span>
+        <span class="badge">ComfyUI</span>
+        <span class="badge">FFmpeg</span>
+      </nav>
+      <div class="topbar-status">
+        <span id="apiStatus" class="api-dot" title="Backend status"></span>
+        <span id="apiLabel" class="api-label">checking…</span>
+      </div>
+    </header>
+
+    <!-- ── Hero ────────────────────────────────────────────────────── -->
+    <section class="hero" aria-labelledby="heroHeading">
+      <div class="hero-text">
+        <div class="eyebrow">Open-source · Zero subscriptions · Full pipeline</div>
+        <h1 id="heroHeading">
+          Speak your idea.<br />
+          <span class="gradient-text">Ship the pitch.</span>
+        </h1>
+        <p class="lede">Voice → Whisper STT → LLM structuring → branded PPTX deck → ComfyUI scenes → FFmpeg promo video. One pipeline, no monthly fees.</p>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+        <div class="hero-card">
+          <div class="hc-row"><span class="hc-dot green"></span><span>Deck ready in ~10s</span></div>
+          <div class="hc-row"><span class="hc-dot amber"></span><span>Video in render queue</span></div>
+          <div class="hc-row"><span class="hc-dot blue"></span><span>Penpot workspace synced</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Studio grid ──────────────────────────────────────────────── -->
+    <div class="studio-grid">
+
+      <!-- ① Input card -->
+      <section class="card input-card" aria-labelledby="inputHead">
+        <div class="card-header">
+          <div class="step-badge">01</div>
+          <h2 id="inputHead">Input &amp; Understanding</h2>
+        </div>
+
+        <div class="voice-bar" id="voiceBar" aria-live="polite">
+          <button id="recordButton" class="voice-btn" aria-label="Start voice recording" title="Record voice prompt (Whisper STT)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 1 3 3v7a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>
+          </button>
+          <div class="voice-info">
+            <span id="voiceStatus" class="voice-status">Ready to record</span>
+            <div id="voiceWave" class="voice-wave" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+        </div>
+
+        <label for="prompt" class="field-label">Generation prompt</label>
+        <textarea id="prompt" rows="6" placeholder="Create a pitch deck for our new eco-friendly water bottle targeting national grocery and outdoor retailers. Emphasize margin, durability, sustainability proof, and launch support." aria-label="Enter your product brief"></textarea>
+
+        <div class="field-row">
+          <div class="field-group">
+            <label for="company" class="field-label">Company name</label>
+            <input id="company" type="text" value="Verdant Bottle Co." aria-label="Company name" />
+          </div>
+          <div class="field-group">
+            <label for="llmProvider" class="field-label">LLM backend</label>
+            <select id="llmProvider" aria-label="Select LLM provider">
+              <option value="ollama">Ollama (local)</option>
+              <option value="groq">Groq (free API)</option>
+              <option value="stub">Stub (demo)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button id="sampleButton" class="btn-ghost" aria-label="Load sample brief">Load sample</button>
+          <button id="generateButton" class="btn-primary" aria-label="Generate pitch deck and video">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            Generate
+          </button>
+        </div>
+
+        <p id="helper" class="helper-text" role="status" aria-live="polite">Vosk handles wake commands · Whisper transcribes · LLM outputs structured JSON</p>
+      </section>
+
+      <!-- ② Brand card -->
+      <section class="card brand-card" aria-labelledby="brandHead">
+        <div class="card-header">
+          <div class="step-badge">02</div>
+          <h2 id="brandHead">Brand Kit</h2>
+        </div>
+
+        <div class="swatches" role="radiogroup" aria-label="Select brand palette">
+          <button class="swatch active" role="radio" aria-checked="true"
+            data-primary="#0F766E" data-secondary="#F59E0B"
+            style="--a:#0F766E;--b:#F59E0B" id="sw-eco">
+            <div class="swatch-chip"></div>
+            <div class="swatch-info"><strong>Eco Retail</strong><small>Teal &amp; Amber</small></div>
+          </button>
+          <button class="swatch" role="radio" aria-checked="false"
+            data-primary="#243B6B" data-secondary="#D94F30"
+            style="--a:#243B6B;--b:#D94F30" id="sw-investor">
+            <div class="swatch-chip"></div>
+            <div class="swatch-info"><strong>Investor Bold</strong><small>Navy &amp; Coral</small></div>
+          </button>
+          <button class="swatch" role="radio" aria-checked="false"
+            data-primary="#1A1A2E" data-secondary="#B8FF4D"
+            style="--a:#1A1A2E;--b:#B8FF4D" id="sw-launch">
+            <div class="swatch-chip"></div>
+            <div class="swatch-info"><strong>Launch Lab</strong><small>Dark &amp; Neon</small></div>
+          </button>
+          <button class="swatch" role="radio" aria-checked="false"
+            data-primary="#6B21A8" data-secondary="#EC4899"
+            style="--a:#6B21A8;--b:#EC4899" id="sw-tech">
+            <div class="swatch-chip"></div>
+            <div class="swatch-info"><strong>Tech Startup</strong><small>Purple &amp; Pink</small></div>
+          </button>
+        </div>
+
+        <div class="custom-colors">
+          <label class="field-label">Custom colors</label>
+          <div class="color-row">
+            <div class="color-field">
+              <span>Primary</span>
+              <input type="color" id="colorPrimary" value="#0F766E" aria-label="Primary color" />
+            </div>
+            <div class="color-field">
+              <span>Secondary</span>
+              <input type="color" id="colorSecondary" value="#F59E0B" aria-label="Secondary color" />
+            </div>
+          </div>
+        </div>
+
+        <dl class="tool-list">
+          <div class="tool-item">
+            <dt>Token compiler</dt>
+            <dd>Style Dictionary → brand_tokens.json</dd>
+          </div>
+          <div class="tool-item">
+            <dt>SVG engine</dt>
+            <dd>SVG.js — charts, icons, abstract shapes</dd>
+          </div>
+          <div class="tool-item">
+            <dt>Deck builder</dt>
+            <dd>PptxGenJS microservice (Node.js)</dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+
+    <!-- ③ Pipeline tracker -->
+    <section class="card pipeline-card" aria-labelledby="pipelineHead">
+      <div class="card-header">
+        <div class="step-badge">03</div>
+        <h2 id="pipelineHead">Render Queue</h2>
+        <div id="projectBadge" class="project-badge" aria-live="polite"></div>
+      </div>
+      <div id="pipelineSteps" class="pipeline-steps" role="list" aria-label="Pipeline progress"></div>
+      <div id="progressBar" class="progress-bar-wrap" aria-hidden="true">
+        <div id="progressFill" class="progress-fill"></div>
+      </div>
+    </section>
+
+    <!-- ④ Outputs -->
+    <section class="outputs-grid" aria-labelledby="outputsHead">
+      <h2 id="outputsHead" class="sr-only">Generated outputs</h2>
+
+      <article class="output-card" id="outPptx">
+        <div class="out-icon pptx-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 8h5a2 2 0 0 1 0 4H8V8z"/><path d="M8 12v4"/></svg>
+        </div>
+        <div class="out-body">
+          <span class="out-type">PPTX DECK</span>
+          <strong id="pptxStatus" class="out-status">waiting</strong>
+          <p>Editable slide deck generated first for instant value delivery.</p>
+        </div>
+        <a id="pptxDownload" class="btn-download hidden" href="#" download aria-label="Download PPTX deck">↓ Download</a>
+      </article>
+
+      <article class="output-card" id="outMp4">
+        <div class="out-icon mp4-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+        </div>
+        <div class="out-body">
+          <span class="out-type">PROMO VIDEO</span>
+          <strong id="mp4Status" class="out-status">waiting</strong>
+          <p>ComfyUI scenes · AnimateDiff · TTS voiceover · FFmpeg 1080p export</p>
+        </div>
+        <a id="mp4Download" class="btn-download hidden" href="#" download aria-label="Download MP4 video">↓ Download</a>
+      </article>
+
+      <article class="output-card" id="outSvg">
+        <div class="out-icon svg-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        </div>
+        <div class="out-body">
+          <span class="out-type">SVG ASSETS</span>
+          <strong id="svgStatus" class="out-status">waiting</strong>
+          <p>Brand-coloured charts and vector shapes per slide.</p>
+        </div>
+        <a id="svgDownload" class="btn-download hidden" href="#" download aria-label="Download SVG manifest">↓ Download</a>
+      </article>
+
+      <article class="output-card penpot-card">
+        <div class="out-icon penpot-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+        </div>
+        <div class="out-body">
+          <span class="out-type">PENPOT</span>
+          <strong class="out-status">planned</strong>
+          <p>Push layouts and SVGs into Penpot for collaborative visual editing.</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- ⑤ Open-source stack footer -->
+    <footer class="stack-footer" aria-label="Open-source tools used">
+      <p class="stack-label">Powered by open-source</p>
+      <ul class="stack-pills" role="list">
+        <li><a href="https://github.com/openai/whisper" target="_blank" rel="noopener noreferrer" class="pill">Whisper</a></li>
+        <li><a href="https://github.com/alphacep/vosk-api" target="_blank" rel="noopener noreferrer" class="pill">Vosk</a></li>
+        <li><a href="https://github.com/ollama/ollama" target="_blank" rel="noopener noreferrer" class="pill">Ollama</a></li>
+        <li><a href="https://github.com/gitbrent/PptxGenJS" target="_blank" rel="noopener noreferrer" class="pill">PptxGenJS</a></li>
+        <li><a href="https://github.com/svgdotjs/svg.js" target="_blank" rel="noopener noreferrer" class="pill">SVG.js</a></li>
+        <li><a href="https://github.com/Comfy-Org/ComfyUI" target="_blank" rel="noopener noreferrer" class="pill">ComfyUI</a></li>
+        <li><a href="https://github.com/guoyww/AnimateDiff" target="_blank" rel="noopener noreferrer" class="pill">AnimateDiff</a></li>
+        <li><a href="https://github.com/FFmpeg/FFmpeg" target="_blank" rel="noopener noreferrer" class="pill">FFmpeg</a></li>
+        <li><a href="https://github.com/penpot/penpot" target="_blank" rel="noopener noreferrer" class="pill">Penpot</a></li>
+        <li><a href="https://github.com/style-dictionary/style-dictionary" target="_blank" rel="noopener noreferrer" class="pill">Style Dictionary</a></li>
+      </ul>
+    </footer>
+
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

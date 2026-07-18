@@ -1,0 +1,155 @@
+version: "3.9"
+
+services:
+
+  # ── PostgreSQL ──────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER:     autopitch
+      POSTGRES_PASSWORD: autopitch
+      POSTGRES_DB:       autopitch
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U autopitch"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Redis ──────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ── Ollama (local LLM — FREE, no API key) ─────────────────────────────────
+  # Requires: docker pull ollama/ollama
+  # First run will download the model (llama3 ~4GB).
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: "24h"
+    # GPU support (uncomment if you have NVIDIA GPU + nvidia-container-toolkit):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  # ── PPTX microservice (Node / PptxGenJS) ──────────────────────────────────
+  pptx-service:
+    build: ./pptx-service
+    ports:
+      - "4100:4100"
+    environment:
+      PORT: 4100
+      PPTX_OUT_DIR: /pptx-output
+      BACKEND_FILES_URL: http://backend:8000/api/files
+      BACKEND_ARTIFACT_DIR: /artifacts
+    volumes:
+      - artifact_data:/pptx-output
+      - artifact_data:/artifacts
+
+  # ── FastAPI backend ────────────────────────────────────────────────────────
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      APP_ENV:        production
+      DATABASE_URL:   postgresql+psycopg://autopitch:autopitch@postgres:5432/autopitch
+      REDIS_URL:      redis://redis:6379/0
+      PPTX_SERVICE_URL: http://pptx-service:4100
+      COMFYUI_URL:    http://comfyui:8188
+      OLLAMA_URL:     http://ollama:11434
+      OLLAMA_MODEL:   llama3
+      LLM_PROVIDER:   ollama
+      TTS_PROVIDER:   pyttsx3
+      WHISPER_MODEL:  base
+      STORAGE_ROOT:   /artifacts
+      STORAGE_BASE_URL: http://localhost:8000/api/files
+      # Groq free API (optional – get key at https://console.groq.com)
+      GROQ_API_KEY:   ""
+    volumes:
+      - artifact_data:/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      pptx-service:
+        condition: service_started
+
+  # ── Celery worker ──────────────────────────────────────────────────────────
+  worker:
+    build: ./backend
+    command: celery -A app.worker.celery_app worker --loglevel=INFO --concurrency=2
+    environment:
+      APP_ENV:        production
+      DATABASE_URL:   postgresql+psycopg://autopitch:autopitch@postgres:5432/autopitch
+      REDIS_URL:      redis://redis:6379/0
+      PPTX_SERVICE_URL: http://pptx-service:4100
+      COMFYUI_URL:    http://comfyui:8188
+      OLLAMA_URL:     http://ollama:11434
+      OLLAMA_MODEL:   llama3
+      LLM_PROVIDER:   ollama
+      TTS_PROVIDER:   pyttsx3
+      WHISPER_MODEL:  base
+      STORAGE_ROOT:   /artifacts
+      STORAGE_BASE_URL: http://localhost:8000/api/files
+      GROQ_API_KEY:   ""
+    volumes:
+      - artifact_data:/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      pptx-service:
+        condition: service_started
+      ollama:
+        condition: service_started
+
+  # ── ComfyUI (optional — GPU image generation) ──────────────────────────────
+  # Uncomment when you have an NVIDIA GPU. Downloads SD models automatically.
+  # comfyui:
+  #   image: ghcr.io/ai-dock/comfyui:latest
+  #   ports:
+  #     - "8188:8188"
+  #   volumes:
+  #     - comfyui_models:/opt/storage
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices:
+  #           - driver: nvidia
+  #             count: 1
+  #             capabilities: [gpu]
+
+  # ── Penpot (optional — collaborative design) ───────────────────────────────
+  # Run: docker compose --profile penpot up -d
+  # penpot-frontend:
+  #   image: penpotapp/frontend:latest
+  #   ports:
+  #     - "9001:80"
+  #   profiles: ["penpot"]
+
+volumes:
+  postgres_data:
+  ollama_data:
+  artifact_data:
+  # comfyui_models:

@@ -1,0 +1,44 @@
+# ── Core API framework ────────────────────────────────────────────────────────
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+python-multipart==0.0.20
+
+# ── Task queue ────────────────────────────────────────────────────────────────
+celery==5.4.0
+redis==5.2.1
+
+# ── Database ──────────────────────────────────────────────────────────────────
+sqlalchemy==2.0.36
+# Uncomment when using PostgreSQL:
+# psycopg[binary]==3.2.3
+
+# ── Settings & validation ─────────────────────────────────────────────────────
+pydantic==2.10.4
+pydantic-settings==2.7.0
+email-validator==2.2.0
+
+# ── HTTP client ───────────────────────────────────────────────────────────────
+httpx<0.28.0
+
+# ── Speech-to-Text (Whisper – runs 100% locally, no API key) ─────────────────
+openai-whisper==20240930
+torch==2.5.1          # CPU-only; remove if using GPU via cuda extra
+# vosk==0.3.45        # Uncomment for wake-word / Vosk command detection
+
+# ── Text-to-Speech (local, free) ─────────────────────────────────────────────
+pyttsx3==2.90          # zero-install TTS, uses OS voices
+# TTS==0.22.0         # Coqui TTS – heavier but higher quality; uncomment if wanted
+
+# ── LLM (Ollama local OR Groq free API) ──────────────────────────────────────
+ollama==0.3.3           # Python client for local Ollama server
+groq==0.11.0            # Groq free-tier Python SDK
+
+# ── Video / audio pipeline ────────────────────────────────────────────────────
+ffmpeg-python==0.2.0
+
+# ── Image generation helpers (ComfyUI is separate GPU service) ────────────────
+Pillow==11.0.0
+
+# ── Storage ───────────────────────────────────────────────────────────────────
+boto3==1.35.90          # only needed when real S3 is configured
+aiofiles==24.1.0        # async local file serving
