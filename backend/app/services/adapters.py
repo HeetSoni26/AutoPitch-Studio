@@ -55,19 +55,55 @@ def _local_url(project_id: str, filename: str) -> str:
 # ---------------------------------------------------------------------------
 
 SLIDE_SCHEMA_PROMPT = """
-You are a professional pitch-deck consultant. Given a product brief, output ONLY valid JSON with
-the following structure and no extra text:
+You are a world-class pitch-deck consultant who creates investor-ready presentations.
+Given a product brief, output ONLY valid JSON with the following structure and no extra text.
+
+LAYOUT TYPES (choose the best fit for each slide):
+- "title_hero"       → Slide 1 only. Large centered title + tagline. No bullets.
+- "content_image"    → Text on the left, image placeholder on the right. Good for product/solution slides.
+- "two_column"       → Two columns of content side by side. Good for comparisons, before/after.
+- "stats_bar"        → 3-4 large metric callout boxes. Good for traction, market size, financials.
+- "table"            → Full-width data table. Good for pricing, competitive analysis, feature comparison.
+- "timeline"         → Horizontal milestone timeline. Good for roadmap, company history.
+- "quote_highlight"  → Large pull-quote with attribution. Good for testimonials, mission statements.
+- "closing_cta"      → Final slide with call-to-action and contact info.
+
+IMPORTANT RULES:
+- Generate exactly 10 slides.
+- Each bullet must be a COMPLETE, DETAILED sentence (not a fragment).
+- Write 4-6 bullets per slide (not 3).
+- Intro should be 1-2 full sentences that set context for the slide.
+- Speaker notes should be 3-5 sentences with deeper talking points.
+- The highlights array should contain 2-4 metric/callout items for stats_bar and relevant slides.
+- The image_query should be a specific, descriptive stock photo search term.
 
 {
   "slide_data": {
     "slides": [
       {
         "slide_number": 1,
+        "layout": "title_hero | content_image | two_column | stats_bar | table | timeline | quote_highlight | closing_cta",
         "title": "string",
-        "bullets": ["string", "string", "string"],
-        "speaker_notes": "string"
+        "intro": "string (1-2 sentence opening paragraph for the slide)",
+        "bullets": ["string (complete sentence)", "string", "string", "string"],
+        "highlights": [
+          {"label": "string (metric name)", "value": "string (e.g. $2.4M or 340%)"}
+        ],
+        "image_query": "string (stock photo search query, e.g. 'team collaborating in modern office')",
+        "table": {
+          "headers": ["Column 1", "Column 2", "Column 3"],
+          "rows": [["cell", "cell", "cell"]]
+        },
+        "timeline": [
+          {"year": "2024", "event": "string"}
+        ],
+        "chart_data": {
+          "chart_type": "bar | line | donut",
+          "labels": ["Q1", "Q2", "Q3", "Q4"],
+          "values": [10, 25, 40, 65]
+        },
+        "speaker_notes": "string (3-5 detailed sentences for the presenter)"
       }
-      // exactly 10 slides
     ]
   },
   "video_script": {
@@ -79,10 +115,28 @@ the following structure and no extra text:
         "description": "string (visual scene description for image generation)",
         "voiceover": "string"
       }
-      // exactly 12 scenes
     ]
   }
 }
+
+SLIDE SEQUENCE GUIDE (suggested layouts):
+1. Executive Summary → title_hero
+2. The Problem → content_image
+3. Our Solution → content_image
+4. Product Demo / How It Works → two_column
+5. Market Opportunity → stats_bar
+6. Go-to-Market Strategy → timeline or two_column
+7. Traction & Proof Points → stats_bar
+8. Unit Economics / Business Model → table or stats_bar
+9. The Team → content_image or two_column
+10. Investment Ask / Next Steps → closing_cta
+
+Include only the fields that are relevant to each slide's layout. Omit empty arrays or null fields.
+For title_hero: use only title, intro, image_query, speaker_notes.
+For stats_bar: use title, intro, highlights (3-4 items), speaker_notes.
+For table: use title, intro, table, speaker_notes.
+For timeline: use title, intro, timeline (4-6 milestones), speaker_notes.
+For closing_cta: use title, intro, highlights (2-3 key asks), speaker_notes.
 """
 
 
@@ -152,23 +206,160 @@ class LLMStructurer:
 
     def _stub(self, prompt: str) -> dict[str, Any]:
         topic = prompt.strip().rstrip(".")[:60]
-        slide_titles = [
-            "Executive Summary", "The Problem", "Our Solution", "Product Demo",
-            "Market Opportunity", "Go-to-Market Strategy", "Traction & Proof",
-            "Unit Economics", "The Team", "Investment Ask",
-        ]
         slides = [
             {
-                "slide_number": i + 1,
-                "title": title,
+                "slide_number": 1,
+                "layout": "title_hero",
+                "title": topic or "Transforming the Future",
+                "intro": f"An investor-ready overview of {topic}. We are building the definitive solution in this space.",
+                "image_query": "modern startup office with team celebrating success",
+                "speaker_notes": f"Welcome everyone. Today I will walk you through {topic}. We have an extraordinary opportunity ahead of us. This deck covers the problem, our solution, market size, traction, and our investment ask. Let's dive in.",
+            },
+            {
+                "slide_number": 2,
+                "layout": "content_image",
+                "title": "The Problem",
+                "intro": "The market is plagued by inefficiency, high costs, and outdated workflows that cost businesses billions every year.",
                 "bullets": [
-                    f"{topic} — key insight {i+1}.1",
-                    "Data-driven positioning with measurable proof points.",
-                    "Competitive moat: proprietary technology & brand.",
+                    "Current solutions require extensive manual effort, leading to 40% productivity loss across the industry.",
+                    "Legacy systems are fragmented and siloed, making data-driven decisions nearly impossible for growing teams.",
+                    "Customer satisfaction scores have declined 25% year-over-year due to slow response times and poor tooling.",
+                    "Compliance and regulatory requirements add layers of complexity that existing tools simply cannot handle.",
+                    "The total addressable cost of this problem exceeds $50 billion annually across North America alone.",
                 ],
-                "speaker_notes": f"Talking track for {title.lower()} — keep it under 90 seconds.",
-            }
-            for i, title in enumerate(slide_titles)
+                "image_query": "frustrated business professional looking at complex spreadsheets on computer",
+                "speaker_notes": "Let me paint a picture of the status quo. Businesses today are stuck with tools that were designed a decade ago. The result is wasted time, frustrated teams, and missed revenue. Every company we've spoken to confirms these pain points.",
+            },
+            {
+                "slide_number": 3,
+                "layout": "content_image",
+                "title": "Our Solution",
+                "intro": f"{topic} eliminates these pain points with an intelligent, unified platform built for modern teams.",
+                "bullets": [
+                    "AI-powered automation reduces manual work by 70%, freeing teams to focus on strategic priorities.",
+                    "Real-time analytics dashboard provides actionable insights with zero configuration required.",
+                    "Seamless integrations with 50+ existing tools ensure adoption without disrupting current workflows.",
+                    "Enterprise-grade security with SOC 2 compliance, end-to-end encryption, and role-based access controls.",
+                    "Self-serve onboarding means customers see value within their first 15 minutes, not their first 15 days.",
+                ],
+                "image_query": "clean modern SaaS dashboard interface on laptop screen with charts",
+                "speaker_notes": "Our platform is purpose-built to solve every problem we just discussed. The key differentiator is our AI engine that learns from each customer's data to deliver personalised automation. We have designed for simplicity — customers go live in under an hour.",
+            },
+            {
+                "slide_number": 4,
+                "layout": "two_column",
+                "title": "How It Works",
+                "intro": "A simple three-step workflow that transforms complexity into clarity.",
+                "bullets": [
+                    "Step 1 — Connect: Integrate your existing data sources with one-click connectors for Salesforce, HubSpot, Slack, and more.",
+                    "Step 2 — Automate: Our AI engine analyses your workflows and suggests optimisations that save 15+ hours per week.",
+                    "Step 3 — Scale: As your team grows, the platform adapts automatically — no reconfiguration needed.",
+                    "Built-in templates accelerate time-to-value for common industry workflows across SaaS, e-commerce, and fintech.",
+                ],
+                "image_query": "workflow automation diagram with connected nodes and data flow",
+                "speaker_notes": "The beauty of our approach is simplicity. In three steps, teams go from fragmented to fully automated. The AI continuously improves its recommendations based on usage patterns. Our customers consistently report that the platform pays for itself within the first month.",
+            },
+            {
+                "slide_number": 5,
+                "layout": "stats_bar",
+                "title": "Market Opportunity",
+                "intro": "We are targeting a massive and rapidly growing market with strong secular tailwinds.",
+                "highlights": [
+                    {"label": "TAM", "value": "$84B"},
+                    {"label": "SAM", "value": "$12B"},
+                    {"label": "SOM (Year 3)", "value": "$240M"},
+                    {"label": "CAGR", "value": "34%"},
+                ],
+                "bullets": [
+                    "The global market for intelligent automation is projected to reach $84 billion by 2028.",
+                    "Our initial beachhead — mid-market SaaS companies with 50-500 employees — represents a $12 billion segment.",
+                    "Strong regulatory tailwinds in data privacy and compliance are accelerating enterprise adoption.",
+                ],
+                "speaker_notes": "The market timing could not be better. Three forces are converging: AI maturity, cloud-native adoption, and increasing regulatory complexity. Our serviceable market of $12 billion represents mid-market companies that are actively looking for solutions like ours.",
+            },
+            {
+                "slide_number": 6,
+                "layout": "timeline",
+                "title": "Go-to-Market Strategy",
+                "intro": "A proven land-and-expand playbook that drives efficient growth through product-led acquisition.",
+                "timeline": [
+                    {"year": "Q1 2025", "event": "Launch self-serve freemium tier targeting individual contributors and small teams"},
+                    {"year": "Q2 2025", "event": "Partner integrations with Salesforce AppExchange and HubSpot Marketplace"},
+                    {"year": "Q3 2025", "event": "Enterprise sales team ramp — target Fortune 1000 accounts with pilot programs"},
+                    {"year": "Q4 2025", "event": "International expansion into UK and DACH markets via channel partners"},
+                    {"year": "H1 2026", "event": "Platform API launch — enable third-party developers to build on our ecosystem"},
+                ],
+                "speaker_notes": "Our go-to-market is product-led. We start with a freemium tier that lets individual users experience the value immediately. As usage grows within an organisation, we convert teams to paid plans. Enterprise deals follow naturally. This playbook has been validated by companies like Slack, Notion, and Figma.",
+            },
+            {
+                "slide_number": 7,
+                "layout": "stats_bar",
+                "title": "Traction & Proof Points",
+                "intro": "Early metrics demonstrate strong product-market fit and accelerating growth momentum.",
+                "highlights": [
+                    {"label": "MRR", "value": "$145K"},
+                    {"label": "Customers", "value": "320+"},
+                    {"label": "NRR", "value": "135%"},
+                    {"label": "MoM Growth", "value": "18%"},
+                ],
+                "bullets": [
+                    "Grew from $0 to $145K MRR in just 9 months since public launch, with zero paid acquisition spend.",
+                    "Net revenue retention of 135% proves that existing customers are expanding their usage significantly.",
+                    "Customer acquisition cost (CAC) payback period is under 4 months, well below the industry benchmark of 12.",
+                    "Featured in TechCrunch, Product Hunt #1 Product of the Day, and Forbes 30 Under 30 nominee.",
+                ],
+                "speaker_notes": "These numbers tell a clear story: customers love the product, they expand their usage, and they tell their peers. Our 135% NRR means we could stop acquiring new customers entirely and still grow 35% annually from expansion alone.",
+            },
+            {
+                "slide_number": 8,
+                "layout": "table",
+                "title": "Unit Economics & Business Model",
+                "intro": "A SaaS model with strong margins, efficient growth, and a clear path to profitability.",
+                "table": {
+                    "headers": ["Metric", "Current", "Year 2 Target", "Year 3 Target"],
+                    "rows": [
+                        ["ARR", "$1.7M", "$8.5M", "$24M"],
+                        ["Gross Margin", "78%", "82%", "85%"],
+                        ["CAC Payback", "4 months", "3 months", "3 months"],
+                        ["LTV:CAC Ratio", "6.2x", "8.0x", "10.0x"],
+                        ["Burn Multiple", "1.8x", "1.2x", "0.8x"],
+                    ],
+                },
+                "speaker_notes": "Our unit economics are already best-in-class for our stage. A 78% gross margin with a 4-month CAC payback gives us the confidence to invest aggressively in growth. By Year 3, we project reaching cash-flow breakeven with an LTV:CAC ratio exceeding 10x.",
+            },
+            {
+                "slide_number": 9,
+                "layout": "content_image",
+                "title": "The Team",
+                "intro": "A world-class founding team with deep domain expertise, technical excellence, and proven execution.",
+                "bullets": [
+                    "CEO — Former VP Product at a $2B enterprise SaaS company, 15 years of industry experience.",
+                    "CTO — Ex-Google Staff Engineer, led teams of 50+ engineers building ML infrastructure at scale.",
+                    "VP Sales — Built and scaled the sales organisation at a unicorn from $1M to $40M ARR.",
+                    "Head of Design — Award-winning product designer, previously led UX at a top design consultancy.",
+                    "Advisors include two Fortune 500 CIOs and the former CEO of a publicly traded SaaS company.",
+                ],
+                "image_query": "diverse professional executive team standing together in modern office",
+                "speaker_notes": "We have assembled exactly the right team for this challenge. Our CEO brings the domain knowledge, our CTO brings the technical vision, and our VP Sales has done this exact scaling journey before. Combined, the founding team has over 40 years of relevant experience.",
+            },
+            {
+                "slide_number": 10,
+                "layout": "closing_cta",
+                "title": "Investment Ask",
+                "intro": f"We are raising a $5M Series A to accelerate growth and capture the {topic} market.",
+                "highlights": [
+                    {"label": "Raising", "value": "$5M"},
+                    {"label": "Runway", "value": "24 Months"},
+                    {"label": "Target ARR", "value": "$24M"},
+                ],
+                "bullets": [
+                    "60% of funds allocated to engineering and product — expanding AI capabilities and platform reliability.",
+                    "30% to sales and marketing — building the enterprise sales team and scaling demand generation.",
+                    "10% to operations — strengthening compliance, security certifications, and customer success.",
+                    "Targeting $24M ARR within 24 months, positioning for a strong Series B at 3-4x step-up.",
+                ],
+                "speaker_notes": f"We are raising $5M to take {topic} from early traction to market leadership. The funds will primarily go toward product and go-to-market. With our current growth trajectory and unit economics, this round gives us 24 months of runway to reach $24M ARR and a clear path to Series B.",
+            },
         ]
         scenes = [
             {
