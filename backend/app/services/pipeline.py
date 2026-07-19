@@ -71,7 +71,7 @@ class GenerationPipeline:
         slide_json_url    = self.storage.put_json(project.id, "slide_data.json",   slide_data)
         video_script_url  = self.storage.put_json(project.id, "video_script.json", video_script)
         brand_tokens_url  = self.storage.put_json(project.id, "brand_tokens.json", brand_tokens)
-        svg_manifest_url  = self.storage.put_json(project.id, "svg_manifest.json", svg_assets)
+        svg_manifest_url  = self.storage.put_svg_zip(project.id, "svg_assets.zip", svg_assets)
 
         # ── Step 4: PPTX deck (fastest value – mark deck_ready here) ────
         self._status("pptx_building")

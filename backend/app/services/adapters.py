@@ -21,6 +21,7 @@ import subprocess
 import tempfile
 import time
 import uuid
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -368,12 +369,34 @@ class StorageClient:
         dest.write_bytes(data)
         return _local_url(project_id, filename)
 
+    def put_svg_zip(self, project_id: str, filename: str, svg_assets: list[dict[str, str]]) -> str:
+        folder = _project_dir(project_id)
+        zip_path = folder / filename
+        with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for asset in svg_assets:
+                svg_name = asset.get("name", f"slide-{asset.get('slide_number', 'unknown')}.svg")
+                svg_content = asset.get("svg", "")
+                
+                # Write individual SVG file to disk
+                svg_file = folder / svg_name
+                svg_file.write_text(svg_content, encoding="utf-8")
+                
+                # Add it to the ZIP
+                zf.writestr(svg_name, svg_content)
+                
+        return _local_url(project_id, filename)
+
 
 # ---------------------------------------------------------------------------
 # PPTX Microservice Client
 # ---------------------------------------------------------------------------
 
 class PptxServiceClient:
+    # The pptx-service writes files to its own pptx-output/ folder.
+    # We resolve that directory relative to the backend artifact root so we
+    # can copy the finished file into the backend artifact store.
+    _PPTX_SERVICE_OUT = Path(__file__).parent.parent.parent.parent / "pptx-service" / "pptx-output"
+
     def build_deck(self, project_id: str, slide_data: dict, brand_tokens: dict, svg_assets: list) -> str:
         try:
             resp = httpx.post(
@@ -382,11 +405,30 @@ class PptxServiceClient:
                 timeout=60,
             )
             resp.raise_for_status()
+            # The service returns a downloadUrl pointing to itself; we copy the
+            # file into the backend artifact directory so the /api/files route
+            # can serve it directly from the same location as the video/audio.
+            self._copy_pptx_to_artifacts(project_id)
             url = resp.json().get("downloadUrl") or resp.json().get("url", "")
             return url or _local_url(project_id, "deck.pptx")
         except Exception as exc:
             log.warning("PPTX service error: %s", exc)
             return _local_url(project_id, "deck.pptx")
+
+    def _copy_pptx_to_artifacts(self, project_id: str) -> None:
+        """Copy deck.pptx from pptx-service output into the backend artifact dir."""
+        src = self._PPTX_SERVICE_OUT / project_id / "deck.pptx"
+        if not src.exists():
+            log.warning("PPTX copy: source not found at %s", src)
+            return
+        dest_dir = _project_dir(project_id)
+        dest = dest_dir / "deck.pptx"
+        try:
+            shutil.copy2(src, dest)
+            log.info("PPTX copied to artifacts: %s", dest)
+        except Exception as exc:
+            log.warning("PPTX copy failed: %s", exc)
+
 
 
 # ---------------------------------------------------------------------------
@@ -479,21 +521,63 @@ class ComfyUIClient:
             self._placeholder_clip(out_path, "#333333", "", duration)
 
     def _placeholder_clip(self, out_path: Path, color: str, label: str, duration: int) -> None:
-        """Create a coloured placeholder clip using FFmpeg lavfi."""
+        """Create a coloured placeholder clip with text overlay using FFmpeg lavfi."""
         try:
-            r, g, b = int(color[1:3],16), int(color[3:5],16), int(color[5:7],16)
             hex_color = f"0x{color.lstrip('#')}"
+            
+            # Sanitize text: strip characters that break drawtext filter parsing
+            safe_text = ""
+            for char in label:
+                if char.isalnum() or char in " -_().!?/":
+                    safe_text += char
+            
+            if len(safe_text) > 80:
+                safe_text = safe_text[:77] + "..."
+                
+            # Resolve system font path to avoid Fontconfig config issues (especially on Windows)
+            fontfile_arg = ""
+            if os.name == "nt":
+                possible_fonts = [
+                    "C:/Windows/Fonts/arial.ttf",
+                    "C:/Windows/Fonts/Calibri.ttf",
+                    "C:/Windows/Fonts/SegoeUI.ttf"
+                ]
+                for pf in possible_fonts:
+                    if os.path.exists(pf):
+                        # Escape the colon for the FFmpeg filter graph parser (e.g. C\:/Windows/...)
+                        escaped = pf.replace(":", "\\:")
+                        fontfile_arg = f":fontfile='{escaped}'"
+                        break
+            else:
+                possible_fonts = [
+                    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                    "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                    "/System/Library/Fonts/Helvetica.ttc",
+                ]
+                for pf in possible_fonts:
+                    if os.path.exists(pf):
+                        fontfile_arg = f":fontfile='{pf}'"
+                        break
+
             cmd = [
                 "ffmpeg", "-y",
                 "-f", "lavfi",
                 "-i", f"color=c={hex_color}:s=1280x720:d={duration}:r=30",
+                "-vf", f"drawtext=text='{safe_text}':fontcolor=white:fontsize=48:box=1:boxcolor=black@0.5:boxborderw=10:x=(w-text_w)/2:y=(h-text_h)/2{fontfile_arg}",
                 "-vcodec", "libx264", "-pix_fmt", "yuv420p",
                 str(out_path),
             ]
             subprocess.run(cmd, check=True, capture_output=True)
+        except subprocess.CalledProcessError as exc:
+            stderr_str = exc.stderr.decode(errors="ignore") if exc.stderr else ""
+            stdout_str = exc.stdout.decode(errors="ignore") if exc.stdout else ""
+            log.warning(
+                "placeholder clip ffmpeg command failed (exit code %s):\nSTDOUT: %s\nSTDERR: %s",
+                exc.returncode, stdout_str, stderr_str
+            )
+            out_path.write_bytes(b"")
         except Exception as exc:
             log.warning("placeholder clip failed: %s", exc)
-            # Last resort: empty file so pipeline doesn't crash
             out_path.write_bytes(b"")
 
 
@@ -602,27 +686,33 @@ class FFmpegComposer:
         return _local_url(project_id, filename)
 
     def _compose_ffmpeg(self, clips: list[str], audio: str, out: Path) -> None:
-        """Concatenate clips, mix with voiceover, scale to 1280x720."""
-        import ffmpeg  # type: ignore
-
-        # Build concat list
-        inputs = [ffmpeg.input(c) for c in clips if Path(c).exists() and Path(c).stat().st_size > 0]
-        if not inputs:
+        """Concatenate clips, mix with voiceover, scale to 1280x720 using raw CLI."""
+        valid_clips = [c for c in clips if Path(c).exists() and Path(c).stat().st_size > 100]
+        if not valid_clips:
             raise ValueError("No valid clip inputs")
 
-        video = ffmpeg.concat(*inputs, v=1, a=0).video
-        video = video.filter("scale", 1280, 720, force_original_aspect_ratio="decrease")
-        video = video.filter("pad", 1280, 720, "(ow-iw)/2", "(oh-ih)/2")
-
-        audio_in = ffmpeg.input(audio).audio if Path(audio).exists() else ffmpeg.input("anullsrc=r=44100:cl=stereo", f="lavfi").audio
-        (
-            ffmpeg
-            .output(video, audio_in, str(out), vcodec="libx264", acodec="aac",
-                    pix_fmt="yuv420p", r=30, audio_bitrate="128k",
-                    **{"shortest": None})
-            .overwrite_output()
-            .run(quiet=True)
-        )
+        list_file = out.parent / "concat_list.txt"
+        list_file.write_text("\n".join(f"file '{Path(c).name}'" for c in valid_clips), encoding="utf-8")
+        
+        # Concat video, add audio track, shortest to match length
+        cmd = [
+            "ffmpeg", "-y",
+            "-f", "concat", "-safe", "0", "-i", str(list_file),
+            "-i", str(audio),
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-s", "1280x720",
+            "-c:a", "aac", "-b:a", "128k",
+            "-shortest",
+            str(out)
+        ]
+        
+        log.info("Running composition command: %s", " ".join(cmd))
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            log.error(
+                "FFmpeg composition command failed (exit code %s).\nSTDOUT:\n%s\nSTDERR:\n%s",
+                res.returncode, res.stdout, res.stderr
+            )
+            raise RuntimeError("FFmpeg composition failed")
 
     def _simple_concat(self, clips: list[str], out: Path) -> None:
         valid = [c for c in clips if Path(c).exists() and Path(c).stat().st_size > 100]
@@ -630,7 +720,7 @@ class FFmpegComposer:
             out.write_bytes(b"")
             return
         list_file = out.parent / "concat_list.txt"
-        list_file.write_text("\n".join(f"file '{c}'" for c in valid))
+        list_file.write_text("\n".join(f"file '{Path(c).name}'" for c in valid), encoding="utf-8")
         subprocess.run(
             ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(list_file),
              "-c", "copy", str(out)],
